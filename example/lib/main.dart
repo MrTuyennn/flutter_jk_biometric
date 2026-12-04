@@ -28,6 +28,9 @@ class VaultPage extends StatefulWidget {
 class _VaultPageState extends State<VaultPage> {
   static const _vault = FlutterJkBiometric();
   static const _key = 'demo_secret';
+  // Lets the user enter the device passcode/PIN when Face ID or fingerprint
+  // fails. Used for both save and read.
+  static const _allowDeviceCredential = true;
 
   final _secretController = TextEditingController();
   BiometricAvailability? _availability;
@@ -78,6 +81,7 @@ class _VaultPageState extends State<VaultPage> {
       secret: _secretController.text,
       reason: 'Xác thực để lưu secret',
       negativeButtonText: 'Hủy',
+      allowDeviceCredential: _allowDeviceCredential,
     );
     setState(() => _status = 'Đã lưu secret.');
   });
@@ -87,6 +91,7 @@ class _VaultPageState extends State<VaultPage> {
       key: _key,
       reason: 'Xác thực để đọc secret',
       negativeButtonText: 'Hủy',
+      allowDeviceCredential: _allowDeviceCredential,
     );
     setState(() => _status = 'Secret đọc được: "$secret"');
   });

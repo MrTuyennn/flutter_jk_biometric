@@ -26,6 +26,14 @@ class FlutterJkBiometricException implements Exception {
   /// in progress; only one can run at a time.
   static const authInProgress = 'AUTH_IN_PROGRESS';
 
+  /// An argument was rejected, such as an empty `reason`, or an empty
+  /// `negativeButtonText` where Android needs one.
+  static const invalidArgs = 'INVALID_ARGS';
+
+  /// The attempts didn't match and the system gave up (iOS only; Android keeps
+  /// the prompt open until it succeeds, is dismissed or locks out).
+  static const authFailed = 'AUTH_FAILED';
+
   final String code;
   final String message;
 
@@ -35,6 +43,8 @@ class FlutterJkBiometricException implements Exception {
   bool get isLockedOutPermanently => code == lockedOutPermanently;
   bool get isNoData => code == noData;
   bool get isAuthInProgress => code == authInProgress;
+  bool get isInvalidArgs => code == invalidArgs;
+  bool get isAuthFailed => code == authFailed;
 
   @override
   String toString() => 'FlutterJkBiometricException($code, $message)';

@@ -15,7 +15,9 @@ class FlutterJkBiometric {
   Future<BiometricAvailability> checkAvailability() =>
       FlutterJkBiometricPlatform.instance.checkAvailability();
 
-  /// Which biometric sensor types (fingerprint/face/iris) are enrolled.
+  /// Biometric sensor types (fingerprint/face/iris) that can be used now; empty
+  /// when none can. Android doesn't reveal which type is enrolled, so there it
+  /// lists every sensor the device has once any strong biometric is enrolled.
   Future<List<BiometricType>> getAvailableBiometrics() =>
       FlutterJkBiometricPlatform.instance.getAvailableBiometrics();
 
@@ -55,7 +57,8 @@ class FlutterJkBiometric {
   Future<bool> hasSecret({required String key}) =>
       FlutterJkBiometricPlatform.instance.hasSecret(key: key);
 
-  /// Deletes the secret saved under [key].
+  /// Deletes the secret saved under [key]. A [saveSecret]/[readSecret] call
+  /// still waiting on its prompt for [key] fails with `USER_CANCELLED`.
   Future<void> deleteSecret({required String key}) =>
       FlutterJkBiometricPlatform.instance.deleteSecret(key: key);
 

@@ -5,11 +5,18 @@
 Stores a secret string (e.g. a password) behind the device's fingerprint/Face ID sensor.
 
 Unlike `flutter_secure_storage` — which only encrypts at rest and lets the app read the
-value back anytime — every `saveSecret`/`readSecret` call here is backed by a hardware
-(Keystore on Android, Keychain on iOS) key that the OS refuses to use unless the current
-biometric prompt succeeds. On Android, the key is also tied to the device's *current*
-biometric enrollment, so adding or removing a fingerprint/face invalidates it — surfaced
-as `FlutterJkBiometricException.keyInvalidated`.
+value back anytime — every `readSecret` call here goes through a Keystore key (Android)
+or a Keychain access control (iOS) that the OS refuses to use until the user
+authenticates.
+
+Saving differs by platform. On Android the encryption itself needs the authenticated key,
+so the OS enforces it too. iOS allows a protected Keychain item to be written or deleted
+without authentication, so there the plugin shows the prompt and checks its result
+itself: code able to tamper with your app's process could skip that check and overwrite a
+secret (this doesn't let it read the stored one). `deleteSecret` never prompts.
+
+By default a secret is also tied to the biometric enrollment — see
+[When enrollment changes](#when-enrollment-changes).
 
 ## Platform support
 
@@ -23,7 +30,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_jk_biometric: ^1.0.1
+  flutter_jk_biometric: ^1.0.2
 ```
 
 Or, until it's published on pub.dev, point straight at the GitHub repo:
@@ -102,8 +109,9 @@ if (availability == BiometricAvailability.available) {
 
 `key` namespaces multiple secrets under one vault (e.g. `'login'` vs `'withdrawal_pin'`) —
 each gets its own native Keystore/Keychain item. It's an identifier, not a secret itself:
-it's stored unencrypted (as the Keystore alias / `SharedPreferences` entry name on
-Android, and as the Keychain account attribute on iOS) — don't put sensitive data in it.
+it's stored unencrypted (in `SharedPreferences` entry names on Android — and, for secrets
+saved by 1.0.1 or earlier, in the Keystore alias — and as the Keychain account attribute
+on iOS) — don't put sensitive data in it.
 
 `negativeButtonText` only applies on **Android**, and only when `allowDeviceCredential`
 is `false` (it labels the cancel button on `BiometricPrompt`; Android forbids a custom
@@ -121,8 +129,10 @@ regardless, since Android still needs it.
 - `notEnrolled` — hardware present but nothing enrolled yet; send the user to OS settings.
 - `unknown` — the platform returned something this plugin doesn't recognize.
 
-Call `getAvailableBiometrics()` to find out *which* sensor is enrolled, for adaptive UI
-(e.g. showing a Face ID vs. fingerprint icon):
+Call `getAvailableBiometrics()` for adaptive UI (e.g. showing a Face ID vs. fingerprint
+icon). It returns an empty list when no biometric can be used. iOS reports the enrolled
+type; Android doesn't reveal it, so once any strong biometric is enrolled the list holds
+every sensor the device has.
 
 ```dart
 final types = await vault.getAvailableBiometrics(); // e.g. [BiometricType.face]
@@ -144,15 +154,38 @@ await vault.saveSecret(
 );
 ```
 
-This is only honored on **Android 11+ (API 30+)**; on older Android it's ignored and the
-call stays biometric-only, since combining the device credential fallback with the
-hardware-backed crypto key isn't supported by the platform below that version.
+On **iOS** this makes the "Enter Password" button of the Face ID/Touch ID dialog open the
+device passcode screen. Without it that button is hidden, because the passcode can't open
+a biometric-only secret. Save with `allowDeviceCredential: true` as well as reading with
+it; the value used at save time decides what can open the secret.
+
+On **Android** this is only honored on **Android 11+ (API 30+)**; on older Android it's
+ignored and the call stays biometric-only, since combining the device credential fallback
+with the hardware-backed crypto key isn't supported by the platform below that version.
+
+### When enrollment changes
+
+What a secret survives is fixed by the `allowDeviceCredential` value it was saved with.
+
+- `false` (default): the secret is invalidated when biometrics change — on Android when a
+  new one is enrolled or all are removed (removing one of several doesn't count), on iOS
+  when one is added or removed. Expect
+  `keyInvalidated` from `readSecret`, then save again.
+- `true`: the secret **survives** these changes, including a newly added fingerprint or
+  face, so anyone who knows the device PIN/passcode can enroll their own and read it. On
+  Android below 11 the flag is ignored and the `false` behaviour applies.
+
+On Android, removing the screen lock invalidates both kinds. To change a secret's
+setting, save it again.
 
 ### Cancelling a prompt
 
 ```dart
 final cancelled = await vault.stopAuthentication(); // true if a prompt was showing
 ```
+
+The pending `saveSecret`/`readSecret` call fails with `userCancelled`. The same happens
+if `deleteSecret` is called for the `key` it is working on.
 
 ### Error handling
 
@@ -180,6 +213,10 @@ try {
     // readSecret was called for a key with nothing saved.
   } else if (e.isAuthInProgress) {
     // Another saveSecret/readSecret call already has a prompt showing.
+  } else if (e.isAuthFailed) {
+    // iOS only: the attempts didn't match and the system gave up.
+  } else if (e.isInvalidArgs) {
+    // An empty `reason`, or an empty `negativeButtonText` where Android needs one.
   }
 }
 ```
